@@ -205,8 +205,86 @@ pub struct Peripheral {
 impl Peripheral {
     /// Create some tokens to represent the module for this peripheral
     fn module_tokens(&self) -> Result<proc_macro2::TokenStream, Error> {
+        if let Some(derived_from) = &self.inner.derived_from {
+            self.module_tokens_derived_from(derived_from)
+        } else {
+            self.module_tokens_non_derived()
+        }
+    }
+
+    /// Code-gen when this is derived from something else
+    fn module_tokens_derived_from(&self, other_type: &str) -> Result<proc_macro2::TokenStream, Error> {
         let mod_name = self.lower_name();
-        log::info!("Generating module for {}", mod_name);
+        log::info!("Generating derived module for {}", mod_name);
+        let mod_doc = format!("Code to handle the {} peripheral", self.name());
+        let (other_module, other_mmio_struct, other_registers_struct) = self.other_mmio_struct_name(other_type);
+        let ownership_struct = self.owned_struct_name();
+        let ownership_struct_doc = format!("Represents ownership of the {} peripheral", self.name());
+        let base_address = hex_literal(self.inner.base_address as u32);
+        let contents = quote::quote! {
+            #[doc=#mod_doc]
+            pub mod #mod_name {
+                #[doc=#ownership_struct_doc]
+                #[doc=""]
+                #[doc="You must call [`borrow()`](Self::borrow) to access its registers."]
+                pub struct #ownership_struct { _hidden: () }
+
+                impl #ownership_struct {
+                    /// The base address of this peripheral
+                    pub const PTR: *mut u32 = #base_address as *mut u32;
+
+                    /// Create a new instance representing ownership of this peripheral
+                    ///
+                    /// # Safety
+                    ///
+                    /// Do not create multiple objects unless you have taken precautions to
+                    /// ensure you do not perform read/write/modify races on any of its
+                    /// registers.
+                    pub(crate) unsafe fn new() -> Self {
+                        Self { _hidden: () }
+                    }
+
+                    /// Create a new handle to this peripheral.
+                    ///
+                    /// Does not represent ownership of the peripheral but allows full
+                    /// access to its registers.
+                    ///
+                    /// # Safety
+                    ///
+                    /// Do not create multiple handles unless you have taken precautions to
+                    /// ensure you do not perform read/write/modify races on any of its
+                    /// registers.
+                    pub unsafe fn new_mmio_handle() -> super::#other_module::#other_mmio_struct<'static> {
+                        // Safety: caller handles invariants
+                        unsafe { super::#other_module::#other_registers_struct::new_mmio_at(Self::PTR as _) }
+                    }
+
+                    /// Borrow the registers in this peripheral
+                    ///
+                    /// The value returned here has methods for accessing the registers of the
+                    /// peripheral. We cannot simply [`Deref`] to that type because we do not
+                    /// hold a value of that type (we are a zero-sized type) and we cannot
+                    /// [`Deref`] to a temporary variable we've just created.
+                    ///
+                    /// So if you call this method you get a non-zero sized type that holds the
+                    /// base address, and it has all the read, write and modify methods for
+                    /// every register in this peripheral.
+                    ///
+                    /// [`Deref`]: core::ops::Deref
+                    pub fn borrow(&mut self) -> super::#other_module::#other_mmio_struct<'_> {
+                        // Safety: we own this peripheral, and the returned object mutably borrows self
+                        unsafe { super::#other_module::#other_registers_struct::new_mmio_at(Self::PTR as _) }
+                    }
+                }
+            }
+        };
+        Ok(contents)
+    }
+
+    /// Code-gen when this is not derived from something else
+    fn module_tokens_non_derived(&self) -> Result<proc_macro2::TokenStream, Error> {
+        let mod_name = self.lower_name();
+        log::info!("Generating non-derived module for {}", mod_name);
         let mod_doc = format!("Code to handle the {} peripheral", self.name());
         let registers_struct = self.registers_struct_name();
         let registers_struct_doc = format!("Defines the registers of the {} peripheral", self.name());
@@ -220,7 +298,6 @@ impl Peripheral {
 
                 #[doc=#registers_struct_doc]
                 #[derive(derive_mmio::Mmio)]
-                #[mmio(no_ctors)]
                 #[repr(C)]
                 pub struct #registers_struct {
                     #[mmio(PureRead, Write, Modify)]
@@ -258,10 +335,8 @@ impl Peripheral {
                     /// ensure you do not perform read/write/modify races on any of its
                     /// registers.
                     pub unsafe fn new_mmio_handle() -> #mmio_struct<'static> {
-                        #mmio_struct {
-                            ptr: Self::PTR as _,
-                            phantom: core::marker::PhantomData
-                        }
+                        // Safety: caller handles invariants
+                        unsafe { #registers_struct::new_mmio_at(Self::PTR as _) }
                     }
 
                     /// Borrow the registers in this peripheral
@@ -277,17 +352,12 @@ impl Peripheral {
                     ///
                     /// [`Deref`]: core::ops::Deref
                     pub fn borrow(&mut self) -> #mmio_struct<'_> {
-                        #mmio_struct {
-                            ptr: Self::PTR as _,
-                            phantom: core::marker::PhantomData
-                        }
+                        // Safety: we own this peripheral, and the returned object mutably borrows self
+                        unsafe { #registers_struct::new_mmio_at(Self::PTR as _) }
                     }
                 }
             }
         };
-        for register in self.inner.registers() {
-            log::debug!("Found register {:?}", register.name);
-        }
         Ok(contents)
     }
 
@@ -319,16 +389,28 @@ impl Peripheral {
     }
 
     /// Get the name of this peripheral, as a `snake_case` ident
+    fn lower_name_with(name: &str) -> proc_macro2::Ident {
+        proc_macro2::Ident::new(&name.to_lowercase(), proc_macro2::Span::call_site())
+    }
+
+    /// Get the name of this peripheral, as a `snake_case` ident
     fn lower_name(&self) -> proc_macro2::Ident {
-        proc_macro2::Ident::new(&self.inner.name.to_lowercase(), proc_macro2::Span::call_site())
+        Self::lower_name_with(&self.inner.name)
+    }
+
+    /// Get the name of this peripheral, as a `TitleCase` ident
+    ///
+    /// Lets you add a prefix (use "" if you don't want one)
+    fn title_name_with(name: &str, prefix: &str, suffix: &str) -> proc_macro2::Ident {
+        let name = format!("{}{}{}", prefix, title_case(name), suffix);
+        proc_macro2::Ident::new(&name, proc_macro2::Span::call_site())
     }
 
     /// Get the name of this peripheral, as a `TitleCase` ident
     ///
     /// Lets you add a prefix (use "" if you don't want one)
     fn title_name(&self, prefix: &str, suffix: &str) -> proc_macro2::Ident {
-        let name = format!("{}{}{}", prefix, title_case(&self.inner.name), suffix);
-        proc_macro2::Ident::new(&name, proc_macro2::Span::call_site())
+        Self::title_name_with(&self.inner.name, prefix, suffix)
     }
 
     fn owned_struct_name(&self) -> proc_macro2::Ident {
@@ -339,6 +421,19 @@ impl Peripheral {
         // this name is fixed by the derive_mmio macros to be the
         // `registers_struct_name()` name with "Mmio" on the front
         self.title_name("Mmio", "Regs")
+    }
+
+    fn other_mmio_struct_name(
+        &self,
+        other_module: &str,
+    ) -> (proc_macro2::Ident, proc_macro2::Ident, proc_macro2::Ident) {
+        // this name is fixed by the derive_mmio macros to be the
+        // `registers_struct_name()` name with "Mmio" on the front
+        (
+            Self::lower_name_with(other_module),
+            Self::title_name_with(other_module, "Mmio", "Regs"),
+            Self::title_name_with(other_module, "", "Regs"),
+        )
     }
 
     fn registers_struct_name(&self) -> proc_macro2::Ident {

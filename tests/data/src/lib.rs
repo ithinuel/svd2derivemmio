@@ -46,11 +46,15 @@ impl Peripherals {
         }
     }
 }
+impl core::default::Default for Peripherals {
+    fn default() -> Peripherals {
+        Peripherals::new()
+    }
+}
 ///Code to handle the TIMER0 peripheral
 pub mod timer0 {
     ///Defines the registers of the TIMER0 peripheral
     #[derive(derive_mmio::Mmio)]
-    #[mmio(no_ctors)]
     #[repr(C)]
     pub struct Timer0Regs {
         #[mmio(PureRead, Write, Modify)]
@@ -86,10 +90,7 @@ pub mod timer0 {
         /// ensure you do not perform read/write/modify races on any of its
         /// registers.
         pub unsafe fn new_mmio_handle() -> MmioTimer0Regs<'static> {
-            MmioTimer0Regs {
-                ptr: Self::PTR as _,
-                phantom: core::marker::PhantomData,
-            }
+            unsafe { Timer0Regs::new_mmio_at(Self::PTR as _) }
         }
         /// Borrow the registers in this peripheral
         ///
@@ -104,23 +105,12 @@ pub mod timer0 {
         ///
         /// [`Deref`]: core::ops::Deref
         pub fn borrow(&mut self) -> MmioTimer0Regs<'_> {
-            MmioTimer0Regs {
-                ptr: Self::PTR as _,
-                phantom: core::marker::PhantomData,
-            }
+            unsafe { Timer0Regs::new_mmio_at(Self::PTR as _) }
         }
     }
 }
 ///Code to handle the TIMER1 peripheral
 pub mod timer1 {
-    ///Defines the registers of the TIMER1 peripheral
-    #[derive(derive_mmio::Mmio)]
-    #[mmio(no_ctors)]
-    #[repr(C)]
-    pub struct Timer1Regs {
-        #[mmio(PureRead, Write, Modify)]
-        pub dummy: u32,
-    }
     ///Represents ownership of the TIMER1 peripheral
     ///
     ///You must call [`borrow()`](Self::borrow) to access its registers.
@@ -150,11 +140,8 @@ pub mod timer1 {
         /// Do not create multiple handles unless you have taken precautions to
         /// ensure you do not perform read/write/modify races on any of its
         /// registers.
-        pub unsafe fn new_mmio_handle() -> MmioTimer1Regs<'static> {
-            MmioTimer1Regs {
-                ptr: Self::PTR as _,
-                phantom: core::marker::PhantomData,
-            }
+        pub unsafe fn new_mmio_handle() -> super::timer0::MmioTimer0Regs<'static> {
+            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
         }
         /// Borrow the registers in this peripheral
         ///
@@ -168,24 +155,13 @@ pub mod timer1 {
         /// every register in this peripheral.
         ///
         /// [`Deref`]: core::ops::Deref
-        pub fn borrow(&mut self) -> MmioTimer1Regs<'_> {
-            MmioTimer1Regs {
-                ptr: Self::PTR as _,
-                phantom: core::marker::PhantomData,
-            }
+        pub fn borrow(&mut self) -> super::timer0::MmioTimer0Regs<'_> {
+            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
         }
     }
 }
 ///Code to handle the TIMER2 peripheral
 pub mod timer2 {
-    ///Defines the registers of the TIMER2 peripheral
-    #[derive(derive_mmio::Mmio)]
-    #[mmio(no_ctors)]
-    #[repr(C)]
-    pub struct Timer2Regs {
-        #[mmio(PureRead, Write, Modify)]
-        pub dummy: u32,
-    }
     ///Represents ownership of the TIMER2 peripheral
     ///
     ///You must call [`borrow()`](Self::borrow) to access its registers.
@@ -215,11 +191,8 @@ pub mod timer2 {
         /// Do not create multiple handles unless you have taken precautions to
         /// ensure you do not perform read/write/modify races on any of its
         /// registers.
-        pub unsafe fn new_mmio_handle() -> MmioTimer2Regs<'static> {
-            MmioTimer2Regs {
-                ptr: Self::PTR as _,
-                phantom: core::marker::PhantomData,
-            }
+        pub unsafe fn new_mmio_handle() -> super::timer0::MmioTimer0Regs<'static> {
+            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
         }
         /// Borrow the registers in this peripheral
         ///
@@ -233,11 +206,8 @@ pub mod timer2 {
         /// every register in this peripheral.
         ///
         /// [`Deref`]: core::ops::Deref
-        pub fn borrow(&mut self) -> MmioTimer2Regs<'_> {
-            MmioTimer2Regs {
-                ptr: Self::PTR as _,
-                phantom: core::marker::PhantomData,
-            }
+        pub fn borrow(&mut self) -> super::timer0::MmioTimer0Regs<'_> {
+            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
         }
     }
 }
