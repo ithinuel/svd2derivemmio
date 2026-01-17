@@ -11,7 +11,10 @@
 //! ## Outputs
 //!
 //! * Every peripheral in the SVD gets a module
-//! * Every peripheral module gets a `struct PeripheralName` with one field per register
+//! * Every peripheral module gets:
+//!    * a `struct Foo` representing ownership of peripheral 'Foo'
+//!    * a `struct FooRegs` representing the memory layout of the registers in the peripheral
+//!    * a `struct MmioFooRegs` representing an MMIO-safe borrow of the peripheral
 //! * You get a top-level `struct Peripherals` with one field per peripheral
 
 use std::path::Path;
