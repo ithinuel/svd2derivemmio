@@ -38,7 +38,7 @@ impl Parser {
     {
         let path: &Path = path.as_ref();
         log::info!("Reading SVD from {}", path.display());
-        let xml = std::fs::read_to_string(path).map_err(|e| Error::FileReading(e))?;
+        let xml = std::fs::read_to_string(path).map_err(Error::FileReading)?;
         Self::new_from_str(xml)
     }
 
@@ -49,7 +49,7 @@ impl Parser {
     {
         let xml = xml.as_ref();
         log::info!("Parsing {} bytes of XML", xml.len());
-        let device = svd_parser::parse(xml).map_err(|e| Error::Parsing(e))?;
+        let device = svd_parser::parse(xml).map_err(Error::Parsing)?;
         Ok(Parser { device })
     }
 
@@ -66,14 +66,14 @@ impl Parser {
 [package]
 description = "Auto-generated PAC for {device_name}, built with svd2derivemmio"
 edition = "2024"
-name = "{pac_name}"
+name = "{device_name_lower}-pac"
 version = "0.0.0"
 
 [dependencies]
 derive-mmio = "0.6"
 "#,
             device_name = self.device.name,
-            pac_name = format!("{}-pac", self.device.name.to_lowercase()),
+            device_name_lower = self.device.name.to_lowercase(),
         );
         Ok(s)
     }
@@ -103,7 +103,7 @@ derive-mmio = "0.6"
             line = line.trim_end_matches("\\n");
             log::debug!("LIC > {:?}", line);
             licence_text.push_str(line);
-            licence_text.push_str("\n");
+            licence_text.push('\n');
         }
         let doc_comment = format!(
             "\nAuto-generated Peripheral Access Crate for the {}\n\n## Licence\n\n```text\n{}```\n",
@@ -238,7 +238,7 @@ impl Peripheral {
                         Self { _hidden: () }
                     }
 
-                    /// Create a new temporary handle to this peripheral.
+                    /// Create a new handle to this peripheral.
                     ///
                     /// Does not represent ownership of the peripheral but allows full
                     /// access to its registers.

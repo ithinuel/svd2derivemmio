@@ -17,7 +17,7 @@ fn main() -> anyhow::Result<()> {
     let out_dir = Path::new(&out_dir);
     let src_dir = out_dir.join("src");
     let src_dir = src_dir.as_path();
-    let parser = svd2derivemmio::Parser::new_from_path(&filename)?;
+    let parser = svd2derivemmio::Parser::new_from_path(filename)?;
     std::fs::create_dir_all(out_dir)?;
     generate_package_manifest(&parser, out_dir)?;
     std::fs::create_dir_all(src_dir)?;

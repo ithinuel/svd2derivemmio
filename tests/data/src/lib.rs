@@ -75,7 +75,7 @@ pub mod timer0 {
         pub(crate) unsafe fn new() -> Self {
             Self { _hidden: () }
         }
-        /// Create a new temporary handle to this peripheral.
+        /// Create a new handle to this peripheral.
         ///
         /// Does not represent ownership of the peripheral but allows full
         /// access to its registers.
@@ -140,7 +140,7 @@ pub mod timer1 {
         pub(crate) unsafe fn new() -> Self {
             Self { _hidden: () }
         }
-        /// Create a new temporary handle to this peripheral.
+        /// Create a new handle to this peripheral.
         ///
         /// Does not represent ownership of the peripheral but allows full
         /// access to its registers.
@@ -205,7 +205,7 @@ pub mod timer2 {
         pub(crate) unsafe fn new() -> Self {
             Self { _hidden: () }
         }
-        /// Create a new temporary handle to this peripheral.
+        /// Create a new handle to this peripheral.
         ///
         /// Does not represent ownership of the peripheral but allows full
         /// access to its registers.
