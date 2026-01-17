@@ -167,6 +167,12 @@ derive-mmio = "0.6"
                     }
                 }
             }
+
+            impl core::default::Default for Peripherals {
+                fn default() -> Peripherals {
+                    Peripherals::new()
+                }
+            }
         })
     }
 
