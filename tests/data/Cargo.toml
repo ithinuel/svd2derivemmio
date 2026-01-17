@@ -1,0 +1,9 @@
+
+[package]
+description = "Auto-generated PAC for ARM_Example, built with svd2derivemmio"
+edition = "2024"
+name = "arm_example-pac"
+version = "0.0.0"
+
+[dependencies]
+derive-mmio = "0.6"

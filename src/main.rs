@@ -27,18 +27,12 @@ fn main() -> anyhow::Result<()> {
 
 /// Exit the program with some help text
 fn print_usage(arg0: &std::ffi::OsStr) -> ! {
-    eprintln!(
-        "Run as \"{} <svd-file> <output-dir>\"",
-        arg0.to_string_lossy()
-    );
+    eprintln!("Run as \"{} <svd-file> <output-dir>\"", arg0.to_string_lossy());
     std::process::exit(1);
 }
 
 /// Generates a cargo package manifest (a `Cargo.toml` file)
-fn generate_package_manifest(
-    parser: &svd2derivemmio::Parser,
-    out_dir: &Path,
-) -> anyhow::Result<()> {
+fn generate_package_manifest(parser: &svd2derivemmio::Parser, out_dir: &Path) -> anyhow::Result<()> {
     let contents = parser.generate_package_manifest()?;
     let filename = out_dir.join("Cargo.toml");
     log::info!("Writing package manifest to {}", filename.display());

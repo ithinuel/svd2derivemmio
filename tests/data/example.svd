@@ -40,7 +40,8 @@
   <series>ARMCM3</series>                                         <!-- device series the device belongs to -->
   <version>1.2</version>                                          <!-- version of this description, adding CMSIS-SVD 1.1 tags -->
   <description>ARM 32-bit Cortex-M3 Microcontroller based device, CPU clock up to 80MHz, etc. </description>
-  <licenseText>                                                   <!-- this license text will appear in header file. \n force line breaks -->
+                                                                  <!-- this license text will appear in header file. \n force line breaks -->
+  <licenseText>                                                   
     ARM Limited (ARM) is supplying this software for use with Cortex-M\n
     processor based microcontroller, but can be equally used for other\n
     suitable  processor architectures. This file can be freely distributed.\n
