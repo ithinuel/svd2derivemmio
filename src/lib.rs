@@ -217,65 +217,11 @@ impl Peripheral {
         let mod_name = self.lower_name();
         log::info!("Generating derived module for {}", mod_name);
         let mod_doc = format!("Code to handle the {} peripheral", self.name());
-        let (other_module, other_mmio_struct, other_registers_struct) = self.other_mmio_struct_name(other_type);
-        let ownership_struct = self.owned_struct_name();
-        let ownership_struct_doc = format!("Represents ownership of the {} peripheral", self.name());
-        let base_address = hex_literal(self.inner.base_address as u32);
+        let ownership_snippet = self.ownership_snippet(Some(other_type))?;
         let contents = quote::quote! {
             #[doc=#mod_doc]
             pub mod #mod_name {
-                #[doc=#ownership_struct_doc]
-                #[doc=""]
-                #[doc="You must call [`borrow()`](Self::borrow) to access its registers."]
-                pub struct #ownership_struct { _hidden: () }
-
-                impl #ownership_struct {
-                    /// The base address of this peripheral
-                    pub const PTR: *mut u32 = #base_address as *mut u32;
-
-                    /// Create a new instance representing ownership of this peripheral
-                    ///
-                    /// # Safety
-                    ///
-                    /// Do not create multiple objects unless you have taken precautions to
-                    /// ensure you do not perform read/write/modify races on any of its
-                    /// registers.
-                    pub(crate) unsafe fn new() -> Self {
-                        Self { _hidden: () }
-                    }
-
-                    /// Create a new handle to this peripheral.
-                    ///
-                    /// Does not represent ownership of the peripheral but allows full
-                    /// access to its registers.
-                    ///
-                    /// # Safety
-                    ///
-                    /// Do not create multiple handles unless you have taken precautions to
-                    /// ensure you do not perform read/write/modify races on any of its
-                    /// registers.
-                    pub unsafe fn new_mmio_handle() -> super::#other_module::#other_mmio_struct<'static> {
-                        // Safety: caller handles invariants
-                        unsafe { super::#other_module::#other_registers_struct::new_mmio_at(Self::PTR as _) }
-                    }
-
-                    /// Borrow the registers in this peripheral
-                    ///
-                    /// The value returned here has methods for accessing the registers of the
-                    /// peripheral. We cannot simply [`Deref`] to that type because we do not
-                    /// hold a value of that type (we are a zero-sized type) and we cannot
-                    /// [`Deref`] to a temporary variable we've just created.
-                    ///
-                    /// So if you call this method you get a non-zero sized type that holds the
-                    /// base address, and it has all the read, write and modify methods for
-                    /// every register in this peripheral.
-                    ///
-                    /// [`Deref`]: core::ops::Deref
-                    pub fn borrow(&mut self) -> super::#other_module::#other_mmio_struct<'_> {
-                        // Safety: we own this peripheral, and the returned object mutably borrows self
-                        unsafe { super::#other_module::#other_registers_struct::new_mmio_at(Self::PTR as _) }
-                    }
-                }
+                #ownership_snippet
             }
         };
         Ok(contents)
@@ -289,9 +235,9 @@ impl Peripheral {
         let registers_struct = self.registers_struct_name();
         let registers_struct_doc = format!("Defines the registers of the {} peripheral", self.name());
         let mmio_struct = self.mmio_struct_name();
-        let ownership_struct = self.owned_struct_name();
-        let ownership_struct_doc = format!("Represents ownership of the {} peripheral", self.name());
-        let base_address = hex_literal(self.inner.base_address as u32);
+        let mmio_trait = self.mmio_trait_name();
+
+        let ownership_snippet = self.ownership_snippet(None)?;
         let contents = quote::quote! {
             #[doc=#mod_doc]
             pub mod #mod_name {
@@ -304,40 +250,9 @@ impl Peripheral {
                     pub dummy: u32,
                 }
 
-                #[doc=#ownership_struct_doc]
-                #[doc=""]
-                #[doc="You must call [`borrow()`](Self::borrow) to access its registers."]
-                pub struct #ownership_struct { _hidden: () }
-
-                impl #ownership_struct {
+                pub trait #mmio_trait {
                     /// The base address of this peripheral
-                    pub const PTR: *mut u32 = #base_address as *mut u32;
-
-                    /// Create a new instance representing ownership of this peripheral
-                    ///
-                    /// # Safety
-                    ///
-                    /// Do not create multiple objects unless you have taken precautions to
-                    /// ensure you do not perform read/write/modify races on any of its
-                    /// registers.
-                    pub(crate) unsafe fn new() -> Self {
-                        Self { _hidden: () }
-                    }
-
-                    /// Create a new handle to this peripheral.
-                    ///
-                    /// Does not represent ownership of the peripheral but allows full
-                    /// access to its registers.
-                    ///
-                    /// # Safety
-                    ///
-                    /// Do not create multiple handles unless you have taken precautions to
-                    /// ensure you do not perform read/write/modify races on any of its
-                    /// registers.
-                    pub unsafe fn new_mmio_handle() -> #mmio_struct<'static> {
-                        // Safety: caller handles invariants
-                        unsafe { #registers_struct::new_mmio_at(Self::PTR as _) }
-                    }
+                    const PTR: *mut u32;
 
                     /// Borrow the registers in this peripheral
                     ///
@@ -351,12 +266,69 @@ impl Peripheral {
                     /// every register in this peripheral.
                     ///
                     /// [`Deref`]: core::ops::Deref
-                    pub fn borrow(&mut self) -> #mmio_struct<'_> {
-                        // Safety: we own this peripheral, and the returned object mutably borrows self
-                        unsafe { #registers_struct::new_mmio_at(Self::PTR as _) }
-                    }
+                    fn as_mmio(&mut self) -> #mmio_struct<'_>;
                 }
+
+                #ownership_snippet
+
             }
+        };
+        Ok(contents)
+    }
+
+    fn ownership_snippet(&self, derive_from: Option<&str>) -> Result<proc_macro2::TokenStream, Error> {
+        let ownership_struct = self.owned_struct_name();
+        let ownership_struct_doc = format!(" Represents ownership of the {} peripheral", self.name());
+        let base_address = hex_literal(self.inner.base_address as u32);
+
+        let (target_trait, target_mmio_struct, target_reg_struct) = derive_from
+            .map(|other_type| {
+                let (other_module, other_mmio_trait, other_mmio_struct, other_registers_struct) =
+                    self.other_mmio_struct_name(other_type);
+                (
+                    quote::quote! { super::#other_module::#other_mmio_trait },
+                    quote::quote! { super::#other_module::#other_mmio_struct },
+                    quote::quote! { super::#other_module::#other_registers_struct },
+                )
+            })
+            .unwrap_or_else(|| {
+                let registers_struct = self.registers_struct_name();
+                let mmio_struct = self.mmio_struct_name();
+                let mmio_trait = self.mmio_trait_name();
+                (
+                    quote::quote! { #mmio_trait },
+                    quote::quote! { #mmio_struct },
+                    quote::quote! { #registers_struct },
+                )
+            });
+
+        let contents = quote::quote! {
+           #[doc=#ownership_struct_doc]
+           #[doc=""]
+           #[doc=" You must call [`borrow()`](Self::borrow) to access its registers."]
+           pub struct #ownership_struct { _hidden: () }
+
+           impl #target_trait for #ownership_struct {
+               /// The base address of this peripheral
+               const PTR: *mut u32 = #base_address as *mut u32;
+               fn as_mmio(&mut self) -> #target_mmio_struct<'_> {
+                   // Safety: caller handles invariants
+                   unsafe { #target_reg_struct::new_mmio_at(Self::PTR as _) }
+               }
+           }
+
+           impl #ownership_struct {
+               /// Create a new instance representing ownership of this peripheral
+               ///
+               /// # Safety
+               ///
+               /// Do not create multiple objects unless you have taken precautions to
+               /// ensure you do not perform read/write/modify races on any of its
+               /// registers.
+               pub unsafe fn new() -> Self {
+                   Self { _hidden: () }
+               }
+           }
         };
         Ok(contents)
     }
@@ -423,14 +395,24 @@ impl Peripheral {
         self.title_name("Mmio", "Regs")
     }
 
+    fn mmio_trait_name(&self) -> proc_macro2::Ident {
+        self.title_name("Mmio", "Trait")
+    }
+
     fn other_mmio_struct_name(
         &self,
         other_module: &str,
-    ) -> (proc_macro2::Ident, proc_macro2::Ident, proc_macro2::Ident) {
+    ) -> (
+        proc_macro2::Ident,
+        proc_macro2::Ident,
+        proc_macro2::Ident,
+        proc_macro2::Ident,
+    ) {
         // this name is fixed by the derive_mmio macros to be the
         // `registers_struct_name()` name with "Mmio" on the front
         (
             Self::lower_name_with(other_module),
+            Self::title_name_with(other_module, "Mmio", "Trait"),
             Self::title_name_with(other_module, "Mmio", "Regs"),
             Self::title_name_with(other_module, "", "Regs"),
         )

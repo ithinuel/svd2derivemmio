@@ -60,38 +60,9 @@ pub mod timer0 {
         #[mmio(PureRead, Write, Modify)]
         pub dummy: u32,
     }
-    ///Represents ownership of the TIMER0 peripheral
-    ///
-    ///You must call [`borrow()`](Self::borrow) to access its registers.
-    pub struct Timer0 {
-        _hidden: (),
-    }
-    impl Timer0 {
+    pub trait MmioTimer0Trait {
         /// The base address of this peripheral
-        pub const PTR: *mut u32 = 0x40010000 as *mut u32;
-        /// Create a new instance representing ownership of this peripheral
-        ///
-        /// # Safety
-        ///
-        /// Do not create multiple objects unless you have taken precautions to
-        /// ensure you do not perform read/write/modify races on any of its
-        /// registers.
-        pub(crate) unsafe fn new() -> Self {
-            Self { _hidden: () }
-        }
-        /// Create a new handle to this peripheral.
-        ///
-        /// Does not represent ownership of the peripheral but allows full
-        /// access to its registers.
-        ///
-        /// # Safety
-        ///
-        /// Do not create multiple handles unless you have taken precautions to
-        /// ensure you do not perform read/write/modify races on any of its
-        /// registers.
-        pub unsafe fn new_mmio_handle() -> MmioTimer0Regs<'static> {
-            unsafe { Timer0Regs::new_mmio_at(Self::PTR as _) }
-        }
+        const PTR: *mut u32;
         /// Borrow the registers in this peripheral
         ///
         /// The value returned here has methods for accessing the registers of the
@@ -104,22 +75,50 @@ pub mod timer0 {
         /// every register in this peripheral.
         ///
         /// [`Deref`]: core::ops::Deref
-        pub fn borrow(&mut self) -> MmioTimer0Regs<'_> {
+        fn as_mmio(&mut self) -> MmioTimer0Regs<'_>;
+    }
+    /// Represents ownership of the TIMER0 peripheral
+    ///
+    /// You must call [`borrow()`](Self::borrow) to access its registers.
+    pub struct Timer0 {
+        _hidden: (),
+    }
+    impl MmioTimer0Trait for Timer0 {
+        /// The base address of this peripheral
+        const PTR: *mut u32 = 0x40010000 as *mut u32;
+        fn as_mmio(&mut self) -> MmioTimer0Regs<'_> {
             unsafe { Timer0Regs::new_mmio_at(Self::PTR as _) }
+        }
+    }
+    impl Timer0 {
+        /// Create a new instance representing ownership of this peripheral
+        ///
+        /// # Safety
+        ///
+        /// Do not create multiple objects unless you have taken precautions to
+        /// ensure you do not perform read/write/modify races on any of its
+        /// registers.
+        pub unsafe fn new() -> Self {
+            Self { _hidden: () }
         }
     }
 }
 ///Code to handle the TIMER1 peripheral
 pub mod timer1 {
-    ///Represents ownership of the TIMER1 peripheral
+    /// Represents ownership of the TIMER1 peripheral
     ///
-    ///You must call [`borrow()`](Self::borrow) to access its registers.
+    /// You must call [`borrow()`](Self::borrow) to access its registers.
     pub struct Timer1 {
         _hidden: (),
     }
-    impl Timer1 {
+    impl super::timer0::MmioTimer0Trait for Timer1 {
         /// The base address of this peripheral
-        pub const PTR: *mut u32 = 0x40010100 as *mut u32;
+        const PTR: *mut u32 = 0x40010100 as *mut u32;
+        fn as_mmio(&mut self) -> super::timer0::MmioTimer0Regs<'_> {
+            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
+        }
+    }
+    impl Timer1 {
         /// Create a new instance representing ownership of this peripheral
         ///
         /// # Safety
@@ -127,50 +126,27 @@ pub mod timer1 {
         /// Do not create multiple objects unless you have taken precautions to
         /// ensure you do not perform read/write/modify races on any of its
         /// registers.
-        pub(crate) unsafe fn new() -> Self {
+        pub unsafe fn new() -> Self {
             Self { _hidden: () }
-        }
-        /// Create a new handle to this peripheral.
-        ///
-        /// Does not represent ownership of the peripheral but allows full
-        /// access to its registers.
-        ///
-        /// # Safety
-        ///
-        /// Do not create multiple handles unless you have taken precautions to
-        /// ensure you do not perform read/write/modify races on any of its
-        /// registers.
-        pub unsafe fn new_mmio_handle() -> super::timer0::MmioTimer0Regs<'static> {
-            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
-        }
-        /// Borrow the registers in this peripheral
-        ///
-        /// The value returned here has methods for accessing the registers of the
-        /// peripheral. We cannot simply [`Deref`] to that type because we do not
-        /// hold a value of that type (we are a zero-sized type) and we cannot
-        /// [`Deref`] to a temporary variable we've just created.
-        ///
-        /// So if you call this method you get a non-zero sized type that holds the
-        /// base address, and it has all the read, write and modify methods for
-        /// every register in this peripheral.
-        ///
-        /// [`Deref`]: core::ops::Deref
-        pub fn borrow(&mut self) -> super::timer0::MmioTimer0Regs<'_> {
-            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
         }
     }
 }
 ///Code to handle the TIMER2 peripheral
 pub mod timer2 {
-    ///Represents ownership of the TIMER2 peripheral
+    /// Represents ownership of the TIMER2 peripheral
     ///
-    ///You must call [`borrow()`](Self::borrow) to access its registers.
+    /// You must call [`borrow()`](Self::borrow) to access its registers.
     pub struct Timer2 {
         _hidden: (),
     }
-    impl Timer2 {
+    impl super::timer0::MmioTimer0Trait for Timer2 {
         /// The base address of this peripheral
-        pub const PTR: *mut u32 = 0x40010200 as *mut u32;
+        const PTR: *mut u32 = 0x40010200 as *mut u32;
+        fn as_mmio(&mut self) -> super::timer0::MmioTimer0Regs<'_> {
+            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
+        }
+    }
+    impl Timer2 {
         /// Create a new instance representing ownership of this peripheral
         ///
         /// # Safety
@@ -178,36 +154,8 @@ pub mod timer2 {
         /// Do not create multiple objects unless you have taken precautions to
         /// ensure you do not perform read/write/modify races on any of its
         /// registers.
-        pub(crate) unsafe fn new() -> Self {
+        pub unsafe fn new() -> Self {
             Self { _hidden: () }
-        }
-        /// Create a new handle to this peripheral.
-        ///
-        /// Does not represent ownership of the peripheral but allows full
-        /// access to its registers.
-        ///
-        /// # Safety
-        ///
-        /// Do not create multiple handles unless you have taken precautions to
-        /// ensure you do not perform read/write/modify races on any of its
-        /// registers.
-        pub unsafe fn new_mmio_handle() -> super::timer0::MmioTimer0Regs<'static> {
-            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
-        }
-        /// Borrow the registers in this peripheral
-        ///
-        /// The value returned here has methods for accessing the registers of the
-        /// peripheral. We cannot simply [`Deref`] to that type because we do not
-        /// hold a value of that type (we are a zero-sized type) and we cannot
-        /// [`Deref`] to a temporary variable we've just created.
-        ///
-        /// So if you call this method you get a non-zero sized type that holds the
-        /// base address, and it has all the read, write and modify methods for
-        /// every register in this peripheral.
-        ///
-        /// [`Deref`]: core::ops::Deref
-        pub fn borrow(&mut self) -> super::timer0::MmioTimer0Regs<'_> {
-            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
         }
     }
 }
