@@ -19,6 +19,9 @@
 
 use std::path::Path;
 
+use either::Either;
+use itertools::Itertools;
+
 /// The ways this module can fail
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -109,7 +112,7 @@ derive-mmio = "0.6"
         let license_lines = trimed.lines();
         let doc_comment = format!(" Auto-generated Peripheral Access Crate for the {}", device_name);
         let peripheral_struct = self.generate_lib_peripheral_struct()?;
-        let modules = self.generate_lib_module_list_tokens()?;
+        let modules: Vec<_> = self.peripherals().map(|p| p.module_tokens()).try_collect()?;
         let contents = quote::quote! {
             #![doc = #doc_comment]
             #![doc = ""]
@@ -123,7 +126,7 @@ derive-mmio = "0.6"
 
             #peripheral_struct
 
-            #modules
+            #( #modules )*
         };
 
         Ok(contents)
@@ -131,22 +134,19 @@ derive-mmio = "0.6"
 
     /// Generate the peripheral structure
     pub fn generate_lib_peripheral_struct(&self) -> Result<proc_macro2::TokenStream, Error> {
-        use proc_macro2::TokenStream;
         log::debug!("Generating struct Peripherals as tokens...");
-        let mut fields = TokenStream::new();
-        for peripheral in self.peripherals() {
-            let field_tokens = peripheral.field_tokens()?;
-            fields.extend(field_tokens);
-        }
-        let mut initialisers = TokenStream::new();
-        for peripheral in self.peripherals() {
-            let initialiser_tokens = peripheral.initialiser_tokens()?;
-            initialisers.extend(initialiser_tokens);
-        }
+        let (lowercase_names, struct_names): (Vec<_>, Vec<_>) = self
+            .peripherals()
+            .map(|p| {
+                let field_name = p.lower_name();
+                let struct_type = p.owned_struct_name();
+                (field_name, struct_type)
+            })
+            .unzip();
         Ok(quote::quote! {
             /// Contains one owned object for each peripheral in the system
             pub struct Peripherals {
-                #fields
+                #(pub #lowercase_names : #lowercase_names::#struct_names),*
             }
 
             static TAKEN: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -167,7 +167,7 @@ derive-mmio = "0.6"
                     if !TAKEN.load(core::sync::atomic::Ordering::Relaxed) {
                         TAKEN.store(true, core::sync::atomic::Ordering::Relaxed);
                         Peripherals {
-                            #initialisers
+                            #(#lowercase_names: unsafe { #lowercase_names::#struct_names::new() }),*
                         }
                     } else {
                         panic!("Peripherals taken twice")
@@ -181,18 +181,6 @@ derive-mmio = "0.6"
                 }
             }
         })
-    }
-
-    /// Generate the list of modules
-    pub fn generate_lib_module_list_tokens(&self) -> Result<proc_macro2::TokenStream, Error> {
-        use proc_macro2::TokenStream;
-        log::debug!("Generating module_list as tokens...");
-        let mut output = TokenStream::new();
-        for peripheral in self.peripherals() {
-            let periph_content = peripheral.module_tokens()?;
-            output.extend(periph_content);
-        }
-        Ok(output)
     }
 
     /// Access to all the peripherals, in-order
@@ -214,41 +202,29 @@ impl Peripheral {
 
         let mod_doc = if let Some(desc) = &self.inner.description {
             log::info!("Found description for {mod_name}: {desc:?}");
-            let lines = stringify_from_xmldata(desc);
-            let lines = lines.lines();
-            quote::quote! {
-                #(
-                    #[doc=#lines]
-                )*
-            }
+            let lines: Vec<_> = stringify_from_xmldata(desc).lines().map(str::to_string).collect();
+            Either::Left(lines)
         } else {
             let mut desc = format!(" Code to handle the {} peripheral", self.name());
             if let Some(derive_from) = self.inner.derived_from.as_ref() {
                 let derive_from_module = Self::lower_name_with(derive_from);
                 desc.push_str(&format!(". See [{0}]", derive_from_module))
             }
-            quote::quote! {
-                #[doc=#desc]
-            }
+            Either::Right(Some(desc))
         };
-        let ownership_snippet = self.ownership_tokens(self.inner.derived_from.as_ref().map(String::as_ref))?;
+        let mod_doc = mod_doc.into_iter();
 
-        Ok(if self.inner.derived_from.is_some() {
-            quote::quote! {
-                #mod_doc
-                pub mod #mod_name {
-                    #ownership_snippet
-                }
-            }
-        } else {
-            let regs_snippet = self.peripheral_registers_tokens()?;
-            quote::quote! {
-                #mod_doc
-                pub mod #mod_name {
-                    #regs_snippet
+        let derive_from = self.inner.derived_from.as_ref().map(String::as_ref);
+        let ownership_tokens = self.ownership_tokens(derive_from)?;
+        let maybe_registers_tokens =
+            derive_from.is_none().then(|| self.peripheral_registers_tokens()).transpose()?.into_iter();
 
-                    #ownership_snippet
-                }
+        Ok(quote::quote! {
+            #(#[doc=#mod_doc])*
+            pub mod #mod_name {
+                #(#maybe_registers_tokens)*
+
+                #ownership_tokens
             }
         })
     }
@@ -256,7 +232,7 @@ impl Peripheral {
     /// Code-gen of the peripheral’s register block
     fn peripheral_registers_tokens(&self) -> Result<proc_macro2::TokenStream, Error> {
         let mod_name = self.lower_name();
-        log::info!("Generating non-derived module for {}", mod_name);
+        log::info!("Generating Peripheral register block & MMIO trait for {}", mod_name);
         let registers_struct = self.registers_struct_name();
         let registers_struct_doc = format!(" Defines the registers of the {} peripheral", self.name());
         let mmio_struct = self.mmio_struct_name();
@@ -345,28 +321,6 @@ impl Peripheral {
                    Self { _hidden: () }
                }
            }
-        };
-        Ok(contents)
-    }
-
-    /// Create some tokens to represent the field in the top-level Peripheral struct
-    fn field_tokens(&self) -> Result<proc_macro2::TokenStream, Error> {
-        let field_name = self.lower_name();
-        let module_name = field_name.clone();
-        let struct_type = self.owned_struct_name();
-        let contents = quote::quote! {
-            pub #field_name: #module_name::#struct_type,
-        };
-        Ok(contents)
-    }
-
-    /// Create some tokens for initialising a top-level Peripheral struct
-    fn initialiser_tokens(&self) -> Result<proc_macro2::TokenStream, Error> {
-        let field_name = self.lower_name();
-        let module_name = field_name.clone();
-        let struct_type = self.owned_struct_name();
-        let contents = quote::quote! {
-            #field_name: unsafe { #module_name::#struct_type::new() },
         };
         Ok(contents)
     }
