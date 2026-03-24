@@ -1,5 +1,9 @@
 //! Auto-generated Peripheral Access Crate for the ARM Ltd. ARM_Example
 //!
+//! ## Description
+//!
+//! ARM 32-bit Cortex-M3 Microcontroller based device, CPU clock up to 80MHz, etc.
+//!
 //! ## Licence
 //!
 //! ```text

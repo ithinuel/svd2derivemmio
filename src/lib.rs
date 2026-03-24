@@ -111,10 +111,18 @@ derive-mmio = "0.6"
         let trimed: String = stringify_from_xmldata(self.device.license_text.as_deref().unwrap_or_default());
         let license_lines = trimed.lines();
         let doc_comment = format!(" Auto-generated Peripheral Access Crate for the {}", device_name);
+        let description = stringify_from_xmldata(&self.device.description);
+        let description_lines = description.lines();
         let peripheral_struct = self.generate_lib_peripheral_struct()?;
         let modules: Vec<_> = self.peripherals().map(|p| p.module_tokens()).try_collect()?;
         let contents = quote::quote! {
             #![doc = #doc_comment]
+            #![doc = ""]
+            #![doc = " ## Description"]
+            #![doc = ""]
+            #(
+                #![doc = #description_lines]
+            )*
             #![doc = ""]
             #![doc = " ## Licence"]
             #![doc = ""]
