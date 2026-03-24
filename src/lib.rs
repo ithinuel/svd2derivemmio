@@ -28,6 +28,10 @@ pub enum Error {
     Parsing(anyhow::Error),
 }
 
+fn stringify_from_xmldata(input: &str) -> String {
+    input.lines().map(|l| format!(" {}", l.trim_start())).map(|l| l.replace("\\n", "\n")).collect()
+}
+
 /// Parses SVD files and gives access the contents as Rust source
 pub struct Parser {
     device: svd_rs::Device,
@@ -98,24 +102,24 @@ derive-mmio = "0.6"
         } else {
             self.device.name.clone()
         };
-        let mut licence_text = String::new();
-        for line in self.device.license_text.as_deref().unwrap_or_default().lines() {
-            log::debug!("LIC < {:?}", line);
-            let mut line = line.trim();
-            // remove literal slash-n text in the XML
-            line = line.trim_end_matches("\\n");
-            log::debug!("LIC > {:?}", line);
-            licence_text.push_str(line);
-            licence_text.push('\n');
-        }
-        let doc_comment = format!(
-            "\nAuto-generated Peripheral Access Crate for the {}\n\n## Licence\n\n```text\n{}```\n",
-            device_name, licence_text
-        );
+
+        // Discard XML spacing & indentation, then convert escaped newlines to actual newline
+        // characters
+        let trimed: String = stringify_from_xmldata(self.device.license_text.as_deref().unwrap_or_default());
+        let license_lines = trimed.lines();
+        let doc_comment = format!(" Auto-generated Peripheral Access Crate for the {}", device_name);
         let peripheral_struct = self.generate_lib_peripheral_struct()?;
         let modules = self.generate_lib_module_list_tokens()?;
         let contents = quote::quote! {
             #![doc = #doc_comment]
+            #![doc = ""]
+            #![doc = " ## Licence"]
+            #![doc = ""]
+            #![doc = " ```text"]
+            #(
+                #![doc = #license_lines]
+            )*
+            #![doc = " ```"]
 
             #peripheral_struct
 
@@ -205,78 +209,88 @@ pub struct Peripheral {
 impl Peripheral {
     /// Create some tokens to represent the module for this peripheral
     fn module_tokens(&self) -> Result<proc_macro2::TokenStream, Error> {
-        if let Some(derived_from) = &self.inner.derived_from {
-            self.module_tokens_derived_from(derived_from)
-        } else {
-            self.module_tokens_non_derived()
-        }
-    }
-
-    /// Code-gen when this is derived from something else
-    fn module_tokens_derived_from(&self, other_type: &str) -> Result<proc_macro2::TokenStream, Error> {
         let mod_name = self.lower_name();
         log::info!("Generating derived module for {}", mod_name);
-        let mod_doc = format!("Code to handle the {} peripheral", self.name());
-        let ownership_snippet = self.ownership_snippet(Some(other_type))?;
-        let contents = quote::quote! {
-            #[doc=#mod_doc]
-            pub mod #mod_name {
-                #ownership_snippet
+
+        let mod_doc = if let Some(desc) = &self.inner.description {
+            log::info!("Found description for {mod_name}: {desc:?}");
+            let lines = stringify_from_xmldata(desc);
+            let lines = lines.lines();
+            quote::quote! {
+                #(
+                    #[doc=#lines]
+                )*
+            }
+        } else {
+            let mut desc = format!(" Code to handle the {} peripheral", self.name());
+            if let Some(derive_from) = self.inner.derived_from.as_ref() {
+                let derive_from_module = Self::lower_name_with(derive_from);
+                desc.push_str(&format!(". See [{0}]", derive_from_module))
+            }
+            quote::quote! {
+                #[doc=#desc]
             }
         };
-        Ok(contents)
+        let ownership_snippet = self.ownership_tokens(self.inner.derived_from.as_ref().map(String::as_ref))?;
+
+        Ok(if self.inner.derived_from.is_some() {
+            quote::quote! {
+                #mod_doc
+                pub mod #mod_name {
+                    #ownership_snippet
+                }
+            }
+        } else {
+            let regs_snippet = self.peripheral_registers_tokens()?;
+            quote::quote! {
+                #mod_doc
+                pub mod #mod_name {
+                    #regs_snippet
+
+                    #ownership_snippet
+                }
+            }
+        })
     }
 
-    /// Code-gen when this is not derived from something else
-    fn module_tokens_non_derived(&self) -> Result<proc_macro2::TokenStream, Error> {
+    /// Code-gen of the peripheral’s register block
+    fn peripheral_registers_tokens(&self) -> Result<proc_macro2::TokenStream, Error> {
         let mod_name = self.lower_name();
         log::info!("Generating non-derived module for {}", mod_name);
-        let mod_doc = format!("Code to handle the {} peripheral", self.name());
         let registers_struct = self.registers_struct_name();
-        let registers_struct_doc = format!("Defines the registers of the {} peripheral", self.name());
+        let registers_struct_doc = format!(" Defines the registers of the {} peripheral", self.name());
         let mmio_struct = self.mmio_struct_name();
         let mmio_trait = self.mmio_trait_name();
 
-        let ownership_snippet = self.ownership_snippet(None)?;
         let contents = quote::quote! {
-            #[doc=#mod_doc]
-            pub mod #mod_name {
+            #[doc=#registers_struct_doc]
+            #[derive(derive_mmio::Mmio)]
+            #[repr(C)]
+            pub struct #registers_struct {
+                #[mmio(PureRead, Write, Modify)]
+                pub dummy: u32,
+            }
 
-                #[doc=#registers_struct_doc]
-                #[derive(derive_mmio::Mmio)]
-                #[repr(C)]
-                pub struct #registers_struct {
-                    #[mmio(PureRead, Write, Modify)]
-                    pub dummy: u32,
-                }
-
-                pub trait #mmio_trait {
-                    /// The base address of this peripheral
-                    const PTR: *mut u32;
-
-                    /// Borrow the registers in this peripheral
-                    ///
-                    /// The value returned here has methods for accessing the registers of the
-                    /// peripheral. We cannot simply [`Deref`] to that type because we do not
-                    /// hold a value of that type (we are a zero-sized type) and we cannot
-                    /// [`Deref`] to a temporary variable we've just created.
-                    ///
-                    /// So if you call this method you get a non-zero sized type that holds the
-                    /// base address, and it has all the read, write and modify methods for
-                    /// every register in this peripheral.
-                    ///
-                    /// [`Deref`]: core::ops::Deref
-                    fn as_mmio(&mut self) -> #mmio_struct<'_>;
-                }
-
-                #ownership_snippet
-
+            pub trait #mmio_trait {
+                /// Borrow the registers in this peripheral
+                ///
+                /// The value returned here has methods for accessing the registers of the
+                /// peripheral. We cannot simply [`Deref`] to that type because we do not
+                /// hold a value of that type (we are a zero-sized type) and we cannot
+                /// [`Deref`] to a temporary variable we've just created.
+                ///
+                /// So if you call this method you get a non-zero sized type that holds the
+                /// base address, and it has all the read, write and modify methods for
+                /// every register in this peripheral.
+                ///
+                /// [`Deref`]: core::ops::Deref
+                fn as_mmio(&mut self) -> #mmio_struct<'_>;
             }
         };
         Ok(contents)
     }
 
-    fn ownership_snippet(&self, derive_from: Option<&str>) -> Result<proc_macro2::TokenStream, Error> {
+    fn ownership_tokens(&self, derive_from: Option<&str>) -> Result<proc_macro2::TokenStream, Error> {
         let ownership_struct = self.owned_struct_name();
         let ownership_struct_doc = format!(" Represents ownership of the {} peripheral", self.name());
         let base_address = hex_literal(self.inner.base_address as u32);
@@ -301,19 +315,21 @@ impl Peripheral {
                     quote::quote! { #registers_struct },
                 )
             });
+        let mut target_trait_withoutspaces = format!("{target_trait}");
+        target_trait_withoutspaces.retain(|c| !c.is_whitespace());
+        let doc_trait_reference =
+            format!(" You must call [`as_mmio()`]({target_trait_withoutspaces}::as_mmio) to access its registers.");
 
         let contents = quote::quote! {
            #[doc=#ownership_struct_doc]
            #[doc=""]
-           #[doc=" You must call [`borrow()`](Self::borrow) to access its registers."]
+           #[doc=#doc_trait_reference]
            pub struct #ownership_struct { _hidden: () }
 
            impl #target_trait for #ownership_struct {
-               /// The base address of this peripheral
-               const PTR: *mut u32 = #base_address as *mut u32;
                fn as_mmio(&mut self) -> #target_mmio_struct<'_> {
                    // Safety: caller handles invariants
-                   unsafe { #target_reg_struct::new_mmio_at(Self::PTR as _) }
+                   unsafe { #target_reg_struct::new_mmio_at(#base_address as _) }
                }
            }
 

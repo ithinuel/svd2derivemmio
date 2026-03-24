@@ -1,21 +1,19 @@
-/*!
-Auto-generated Peripheral Access Crate for the ARM Ltd. ARM_Example
-
-## Licence
-
-```text
-ARM Limited (ARM) is supplying this software for use with Cortex-M
-processor based microcontroller, but can be equally used for other
-suitable  processor architectures. This file can be freely distributed.
-Modifications to this file shall be clearly marked.
-
-THIS SOFTWARE IS PROVIDED "AS IS".  NO WARRANTIES, WHETHER EXPRESS, IMPLIED
-OR STATUTORY, INCLUDING, BUT NOT LIMITED TO, IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE APPLY TO THIS SOFTWARE.
-ARM SHALL NOT, IN ANY CIRCUMSTANCES, BE LIABLE FOR SPECIAL, INCIDENTAL, OR
-CONSEQUENTIAL DAMAGES, FOR ANY REASON WHATSOEVER.
-```
-*/
+//! Auto-generated Peripheral Access Crate for the ARM Ltd. ARM_Example
+//!
+//! ## Licence
+//!
+//! ```text
+//! ARM Limited (ARM) is supplying this software for use with Cortex-M
+//! processor based microcontroller, but can be equally used for other
+//! suitable  processor architectures. This file can be freely distributed.
+//! Modifications to this file shall be clearly marked.
+//!
+//! THIS SOFTWARE IS PROVIDED "AS IS".  NO WARRANTIES, WHETHER EXPRESS, IMPLIED
+//! OR STATUTORY, INCLUDING, BUT NOT LIMITED TO, IMPLIED WARRANTIES OF
+//! MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE APPLY TO THIS SOFTWARE.
+//! ARM SHALL NOT, IN ANY CIRCUMSTANCES, BE LIABLE FOR SPECIAL, INCIDENTAL, OR
+//! CONSEQUENTIAL DAMAGES, FOR ANY REASON WHATSOEVER.
+//! ```
 /// Contains one owned object for each peripheral in the system
 pub struct Peripherals {
     pub timer0: timer0::Timer0,
@@ -51,9 +49,9 @@ impl core::default::Default for Peripherals {
         Peripherals::new()
     }
 }
-///Code to handle the TIMER0 peripheral
+/// 32 Timer / Counter, counting up or down from different sources
 pub mod timer0 {
-    ///Defines the registers of the TIMER0 peripheral
+    /// Defines the registers of the TIMER0 peripheral
     #[derive(derive_mmio::Mmio)]
     #[repr(C)]
     pub struct Timer0Regs {
@@ -61,8 +59,6 @@ pub mod timer0 {
         pub dummy: u32,
     }
     pub trait MmioTimer0Trait {
-        /// The base address of this peripheral
-        const PTR: *mut u32;
         /// Borrow the registers in this peripheral
         ///
         /// The value returned here has methods for accessing the registers of the
@@ -79,15 +75,13 @@ pub mod timer0 {
     }
     /// Represents ownership of the TIMER0 peripheral
     ///
-    /// You must call [`borrow()`](Self::borrow) to access its registers.
+    /// You must call [`as_mmio()`](MmioTimer0Trait::as_mmio) to access its registers.
     pub struct Timer0 {
         _hidden: (),
     }
     impl MmioTimer0Trait for Timer0 {
-        /// The base address of this peripheral
-        const PTR: *mut u32 = 0x40010000 as *mut u32;
         fn as_mmio(&mut self) -> MmioTimer0Regs<'_> {
-            unsafe { Timer0Regs::new_mmio_at(Self::PTR as _) }
+            unsafe { Timer0Regs::new_mmio_at(0x40010000 as _) }
         }
     }
     impl Timer0 {
@@ -103,19 +97,17 @@ pub mod timer0 {
         }
     }
 }
-///Code to handle the TIMER1 peripheral
+/// Code to handle the TIMER1 peripheral. See [timer0]
 pub mod timer1 {
     /// Represents ownership of the TIMER1 peripheral
     ///
-    /// You must call [`borrow()`](Self::borrow) to access its registers.
+    /// You must call [`as_mmio()`](super::timer0::MmioTimer0Trait::as_mmio) to access its registers.
     pub struct Timer1 {
         _hidden: (),
     }
     impl super::timer0::MmioTimer0Trait for Timer1 {
-        /// The base address of this peripheral
-        const PTR: *mut u32 = 0x40010100 as *mut u32;
         fn as_mmio(&mut self) -> super::timer0::MmioTimer0Regs<'_> {
-            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
+            unsafe { super::timer0::Timer0Regs::new_mmio_at(0x40010100 as _) }
         }
     }
     impl Timer1 {
@@ -131,19 +123,17 @@ pub mod timer1 {
         }
     }
 }
-///Code to handle the TIMER2 peripheral
+/// Code to handle the TIMER2 peripheral. See [timer0]
 pub mod timer2 {
     /// Represents ownership of the TIMER2 peripheral
     ///
-    /// You must call [`borrow()`](Self::borrow) to access its registers.
+    /// You must call [`as_mmio()`](super::timer0::MmioTimer0Trait::as_mmio) to access its registers.
     pub struct Timer2 {
         _hidden: (),
     }
     impl super::timer0::MmioTimer0Trait for Timer2 {
-        /// The base address of this peripheral
-        const PTR: *mut u32 = 0x40010200 as *mut u32;
         fn as_mmio(&mut self) -> super::timer0::MmioTimer0Regs<'_> {
-            unsafe { super::timer0::Timer0Regs::new_mmio_at(Self::PTR as _) }
+            unsafe { super::timer0::Timer0Regs::new_mmio_at(0x40010200 as _) }
         }
     }
     impl Timer2 {
