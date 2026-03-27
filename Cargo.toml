@@ -1,7 +1,10 @@
 [package]
-name = "svd2derivemmio"
-version = "0.1.0"
+description = "Generates low-level Peripheral Access code from an SVD file"
 edition = "2024"
+license = "MIT OR Apache-2.0"
+name = "svd2derivemmio"
+readme = "README.md"
+version = "0.1.0"
 
 [dependencies]
 anyhow = "1.0.100"
